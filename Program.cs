@@ -1,4 +1,4 @@
-﻿using Lextm.SharpSnmpLib;
+using Lextm.SharpSnmpLib;
 using Lextm.SharpSnmpLib.Messaging;
 using Microsoft.Extensions.Logging;
 
@@ -66,24 +66,34 @@ class Program {
         while(true)
         {
 
-            var data = await Messenger.GetAsync(VersionCode.V1, 
-                new System.Net.IPEndPoint(System.Net.IPAddress.Parse(IPAddress), 161),
-                new OctetString(community),
-                new List<Variable> { new Variable(new ObjectIdentifier(identifier)) });
-
-           
-            decimal watts;
-            decimal wattHs = 0;
-
-            if(decimal.TryParse(data.First().Data.ToString(), out watts))
+            try
             {
-                wattHs = Math.Round(watts / 240, 2);
-            }
-            totalWHs += wattHs;
+                var data = Messenger.Get(VersionCode.V1, 
+                    new System.Net.IPEndPoint(System.Net.IPAddress.Parse(IPAddress), 161),
+                    new OctetString(community),
+                    new List<Variable> { new Variable(new ObjectIdentifier(identifier)) },
+                    5000); // milliseconds. Without a timeout, one lost packet waits forever
 
-            await WriteToFile(dataFileName, runningTotalFileName, totalWHs, watts, wattHs);
            
-            logger.LogInformation($"{DateTime.Now} - Current Watts: {watts}, current wHs: {wattHs}. Running Total: {totalWHs}");
+                decimal watts;
+                decimal wattHs = 0;
+
+                if(decimal.TryParse(data.First().Data.ToString(), out watts))
+                {
+                    wattHs = Math.Round(watts / 240, 2);
+                }
+                totalWHs += wattHs;
+
+                await WriteToFile(dataFileName, runningTotalFileName, totalWHs, watts, wattHs);
+           
+                logger.LogInformation($"{DateTime.Now} - Current Watts: {watts}, current wHs: {wattHs}. Running Total: {totalWHs}");
+            }
+            catch (Exception ex)
+            {
+                // One missed reading should not stop the monitor
+                logger.LogError(ex, "Could not read the power meter");
+            }
+
             Thread.Sleep(TimeSpan.FromSeconds(15));
         }
     }
